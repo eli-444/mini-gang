@@ -4,14 +4,16 @@ import { getCheckoutProviderOptions, getDefaultProviderName } from "@/lib/paymen
 import { getSiteContentSettings } from "@/lib/site-content-settings";
 import type { PaymentProviderName } from "@/lib/types";
 import { env } from "@/lib/env";
+import { getAuthenticatedUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function CheckoutPage() {
-  const [paymentSettings, twintRuntime, siteSettings] = await Promise.all([
+  const [paymentSettings, twintRuntime, siteSettings, auth] = await Promise.all([
     getMerchantPaymentSettings(),
     getTwintRuntimeSettings(),
     getSiteContentSettings(),
+    getAuthenticatedUser(),
   ]);
   const providers = getCheckoutProviderOptions().map((provider) => {
     if (provider.name === "stripe") return { ...provider, enabled: provider.enabled && paymentSettings.card_payments_enabled };
@@ -32,6 +34,7 @@ export default async function CheckoutPage() {
       ordersClosedMessage={siteSettings.orders_closed_message}
       ordersReopenDate={siteSettings.orders_reopen_date}
       stripePublishableKey={env.stripePublishableKey}
+      isAuthenticated={Boolean(auth.user)}
     />
   );
 }

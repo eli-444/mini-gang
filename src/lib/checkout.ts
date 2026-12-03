@@ -473,7 +473,7 @@ export async function markOrderCancelled(orderId: string) {
     .from("commandes")
     .update({ statut: "annulee" })
     .eq("id", orderId)
-    .neq("statut", "payee")
+    .eq("statut", "en_attente")
     .select("id")
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -489,10 +489,16 @@ export async function registerPaymentEvent(provider: PaymentProviderName, eventI
   return { inserted: true };
 }
 
-export function providerUrls() {
+export function providerUrls(input?: { orderId: string; cancellationToken: string }) {
+  const cancelUrl = new URL(`${env.publicSiteUrl}/checkout/cancel`);
+  if (input) {
+    cancelUrl.searchParams.set("order_id", input.orderId);
+    cancelUrl.searchParams.set("cancel_token", input.cancellationToken);
+  }
+
   return {
     successUrl: `${env.publicSiteUrl}/checkout/success`,
-    cancelUrl: `${env.publicSiteUrl}/checkout/cancel`,
+    cancelUrl: cancelUrl.toString(),
   };
 }
 

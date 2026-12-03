@@ -7,12 +7,12 @@ import type { Product } from "@/lib/types";
 interface ListProductsOptions {
   q?: string;
   shop_section?: "vetements" | "merch" | "merche";
-  categorie?: string;
-  age_range?: string;
-  genre?: string;
+  categorie?: string[];
+  age_range?: string[];
+  genre?: string[];
   brand?: string;
   condition?: string;
-  saison?: string;
+  saison?: string[];
   size_label?: string;
   min_price?: number;
   max_price?: number;
@@ -239,12 +239,12 @@ export async function listProducts(options: ListProductsOptions) {
     if (options.shop_section === "merch" || options.shop_section === "merche") {
       query = query.in("categorie", ["accessoire", "autre"]);
     }
-    if (options.categorie) query = query.eq("categorie", options.categorie);
-    if (includeAge && options.age_range) query = query.eq("age", options.age_range);
-    if (options.genre) query = query.eq("genre", options.genre);
+    if (options.categorie?.length) query = query.in("categorie", options.categorie);
+    if (includeAge && options.age_range?.length) query = query.in("age", options.age_range);
+    if (options.genre?.length) query = query.in("genre", options.genre);
     if (options.brand) query = query.ilike("marque", `%${options.brand}%`);
     if (options.condition) query = query.eq("etat", options.condition);
-    if (includeExpansion && options.saison) query = query.eq("saison", options.saison);
+    if (includeExpansion && options.saison?.length) query = query.in("saison", options.saison);
     if (includeExpansion && typeof options.featured === "boolean") query = query.eq("mis_en_avant", options.featured);
     if (options.size_label) query = query.eq("taille", options.size_label);
     if (typeof options.min_price === "number") query = query.gte("prix_centimes", options.min_price);

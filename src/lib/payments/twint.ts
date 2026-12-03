@@ -51,7 +51,7 @@ export class TwintProvider implements PaymentProvider {
         })),
         redirect_urls: {
           success: `${input.successUrl}?order_id=${input.orderId}`,
-          cancel: `${input.cancelUrl}?order_id=${input.orderId}`,
+          cancel: input.cancelUrl,
         },
         webhook_url: `${env.publicSiteUrl}/api/webhooks/twint`,
       }),

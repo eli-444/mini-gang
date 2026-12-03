@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useCartStore } from "@/lib/cart-store";
 import { FREE_SHIPPING_THRESHOLD_CENTS, SHOP_COUNTRY_CODE, SHOP_COUNTRY_LABEL } from "@/lib/shop-config";
 import type { FulfillmentMethod } from "@/lib/fulfillment";
@@ -42,6 +43,9 @@ interface ProductLite {
 type CheckoutPayload = {
   redirectUrl?: string;
   clientSecret?: string;
+  orderId?: string;
+  providerSessionId?: string;
+  cancellationToken?: string;
   error?: string;
   issues?: Array<{ path: string; message: string }>;
 };
@@ -154,6 +158,7 @@ export function CartClient({
   ordersClosedMessage,
   ordersReopenDate,
   stripePublishableKey,
+  isAuthenticated = false,
 }: {
   providers: Array<{
     name: PaymentProviderName;
@@ -168,6 +173,7 @@ export function CartClient({
   ordersClosedMessage?: string;
   ordersReopenDate?: string;
   stripePublishableKey?: string;
+  isAuthenticated?: boolean;
 }) {
   const items = useCartStore((state) => state.items);
   const removeItem = useCartStore((state) => state.removeItem);
@@ -187,9 +193,15 @@ export function CartClient({
   });
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [checkoutClientSecret, setCheckoutClientSecret] = useState<string | null>(null);
+  const [activeCheckout, setActiveCheckout] = useState<{
+    orderId: string;
+    providerSessionId?: string;
+    cancellationToken: string;
+  } | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [isCreatingCheckout, setIsCreatingCheckout] = useState(false);
   const [isStripeLoading, setIsStripeLoading] = useState(false);
+  const [isCancellingCheckout, setIsCancellingCheckout] = useState(false);
   const [promoCode, setPromoCode] = useState("");
   const [appliedPromo, setAppliedPromo] = useState<{ code: string; percentage: number; discountCents: number } | null>(null);
   const [promoError, setPromoError] = useState<string | null>(null);
@@ -214,6 +226,7 @@ export function CartClient({
 
   useEffect(() => {
     setCheckoutClientSecret(null);
+    setActiveCheckout(null);
     setCheckoutError(null);
     setAppliedPromo(null);
     setPromoError(null);
@@ -380,7 +393,12 @@ export function CartClient({
       setCheckoutError(formatCheckoutError(payload));
       return;
     }
-    if (provider === "stripe" && payload.clientSecret) {
+    if (provider === "stripe" && payload.clientSecret && payload.orderId && payload.cancellationToken) {
+      setActiveCheckout({
+        orderId: payload.orderId,
+        providerSessionId: payload.providerSessionId,
+        cancellationToken: payload.cancellationToken,
+      });
       setCheckoutClientSecret(payload.clientSecret);
       return;
     }
@@ -389,6 +407,27 @@ export function CartClient({
       return;
     }
     setCheckoutError("Réponse de paiement incomplète.");
+  };
+
+  const cancelCheckout = async () => {
+    if (!activeCheckout) return;
+    setCheckoutError(null);
+    setIsCancellingCheckout(true);
+    const response = await fetch("/api/checkout/cancel", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(activeCheckout),
+    });
+    const payload = (await response.json().catch(() => ({}))) as { error?: string };
+    setIsCancellingCheckout(false);
+
+    if (!response.ok) {
+      setCheckoutError(payload.error ?? "Impossible d'annuler le paiement.");
+      return;
+    }
+
+    setCheckoutClientSecret(null);
+    setActiveCheckout(null);
   };
 
   return (
@@ -495,6 +534,14 @@ export function CartClient({
             </div>
             {isStripeLoading ? <p className="text-sm font-semibold text-[var(--mg-ink)]/70">Chargement du formulaire Stripe...</p> : null}
             <div id="stripe-embedded-checkout" className="min-h-[560px]" />
+            <button
+              type="button"
+              onClick={cancelCheckout}
+              disabled={isCancellingCheckout || !activeCheckout}
+              className="mt-4 w-full rounded-full border border-black/20 px-4 py-3 text-sm font-black text-[var(--mg-ink)] disabled:opacity-50"
+            >
+              {isCancellingCheckout ? "Annulation..." : "Annuler le paiement et revenir au panier"}
+            </button>
           </section>
         ) : null}
         </div>
@@ -503,6 +550,15 @@ export function CartClient({
           <section className="rounded-xl border border-black/10 bg-white p-4 shadow-sm md:p-5">
             <p className="text-xs font-black uppercase tracking-[0.12em] text-[var(--mg-pop-rose)]">Étape 2</p>
             <h2 className="mt-1 text-xl font-black text-[var(--mg-ink)]">Remise de la commande</h2>
+            {!isAuthenticated && !checkoutClientSecret ? (
+              <div className="mt-3 rounded-lg border border-black/10 bg-black/[0.02] p-3 text-sm font-semibold text-[var(--mg-ink)]/75">
+                <span>Vous avez déjà un compte ? </span>
+                <Link href="/auth/login?next=/panier" className="font-black text-[var(--mg-accent)] underline">
+                  Se connecter
+                </Link>
+                <p className="mt-1 text-xs font-normal">Vous pouvez aussi continuer directement en tant qu&apos;invité.</p>
+              </div>
+            ) : null}
             {!ordersEnabled ? (
               <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-900">
                 <p>{ordersClosedMessage || "Les commandes sont temporairement suspendues."}</p>

@@ -11,6 +11,7 @@ import {
 } from "@/lib/checkout";
 import { log } from "@/lib/logger";
 import { getProviderInstance } from "@/lib/payments";
+import { createOrderCancellationToken } from "@/lib/order-cancellation";
 import { isMerchCategory } from "@/lib/product-categories";
 import { getProductsByIds } from "@/lib/products";
 import {
@@ -167,7 +168,8 @@ export async function POST(request: Request) {
     });
     orderId = order.id;
 
-    const { successUrl, cancelUrl } = providerUrls();
+    const cancellationToken = await createOrderCancellationToken(order.id);
+    const { successUrl, cancelUrl } = providerUrls({ orderId: order.id, cancellationToken });
     const session = await provider.createCheckout({
       orderId: order.id,
       email: parsed.data.email,
@@ -199,6 +201,7 @@ export async function POST(request: Request) {
         clientSecret: session.clientSecret,
         orderId: order.id,
         providerSessionId: session.providerSessionId,
+        cancellationToken,
       });
     }
 
@@ -206,7 +209,12 @@ export async function POST(request: Request) {
       throw new Error("Payment provider response missing redirect URL.");
     }
 
-    return NextResponse.json({ redirectUrl: session.redirectUrl, orderId: order.id });
+    return NextResponse.json({
+      redirectUrl: session.redirectUrl,
+      orderId: order.id,
+      providerSessionId: session.providerSessionId,
+      cancellationToken,
+    });
   } catch (error) {
     let releasedByCancellation = false;
     if (orderId) {

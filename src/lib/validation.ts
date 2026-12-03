@@ -8,29 +8,42 @@ export const productConditionSchema = z.enum(["beaucoup_aime", "bon", "tres_bon"
 export const productStatusSchema = z.enum(["brouillon", "disponible", "hors_ligne", "reserve", "vendu", "archive"]);
 export const productSeasonSchema = z.enum(["printemps_ete", "automne_hiver", "noel", "toutes_saisons"]);
 const emptyStringToUndefined = (value: unknown) => (value === "" ? undefined : value);
+const firstQueryValueOrUndefined = (value: unknown) =>
+  emptyStringToUndefined(Array.isArray(value) ? value[0] : value);
+const queryValuesOrUndefined = (value: unknown) => {
+  if (value == null) return undefined;
+  const values = (Array.isArray(value) ? value : [value])
+    .flatMap((entry) => (typeof entry === "string" ? entry.split(",") : []))
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  return values.length > 0 ? [...new Set(values)] : undefined;
+};
 const urlOrAbsolutePathSchema = z
   .string()
   .trim()
   .refine((value) => value.startsWith("/") || /^https?:\/\//.test(value), "URL invalide");
 
 export const productFiltersSchema = z.object({
-  q: z.preprocess(emptyStringToUndefined, z.string().trim().max(120).optional()),
-  shop_section: z.preprocess(emptyStringToUndefined, z.enum(["vetements", "merch", "merche"]).optional()),
+  q: z.preprocess(firstQueryValueOrUndefined, z.string().trim().max(120).optional()),
+  shop_section: z.preprocess(firstQueryValueOrUndefined, z.enum(["vetements", "merch", "merche"]).optional()),
   categorie: z.preprocess(
-    emptyStringToUndefined,
-    productCategorySchema.optional(),
+    queryValuesOrUndefined,
+    z.array(productCategorySchema).max(productCategoryValues.length).optional(),
   ),
-  age_range: z.preprocess(emptyStringToUndefined, ageRangeSchema.optional()),
-  genre: z.preprocess(emptyStringToUndefined, z.enum(["femme", "homme", "mixte"]).optional()),
-  brand: z.preprocess(emptyStringToUndefined, z.string().trim().max(80).optional()),
-  condition: z.preprocess(emptyStringToUndefined, productConditionSchema.optional()),
-  saison: z.preprocess(emptyStringToUndefined, productSeasonSchema.optional()),
-  size_label: z.preprocess(emptyStringToUndefined, z.string().trim().max(30).optional()),
-  min_price: z.preprocess(emptyStringToUndefined, z.coerce.number().int().min(0).optional()),
-  max_price: z.preprocess(emptyStringToUndefined, z.coerce.number().int().min(0).optional()),
-  sort: z.preprocess(emptyStringToUndefined, z.enum(["newest", "price_asc", "price_desc"]).default("newest")),
-  cursor: z.preprocess(emptyStringToUndefined, z.string().optional()),
-  limit: z.coerce.number().int().min(1).max(48).default(24),
+  age_range: z.preprocess(queryValuesOrUndefined, z.array(ageRangeSchema).max(ageRangeOptions.length).optional()),
+  genre: z.preprocess(
+    queryValuesOrUndefined,
+    z.array(z.enum(["femme", "homme", "mixte"])).max(3).optional(),
+  ),
+  brand: z.preprocess(firstQueryValueOrUndefined, z.string().trim().max(80).optional()),
+  condition: z.preprocess(firstQueryValueOrUndefined, productConditionSchema.optional()),
+  saison: z.preprocess(queryValuesOrUndefined, z.array(productSeasonSchema).max(4).optional()),
+  size_label: z.preprocess(firstQueryValueOrUndefined, z.string().trim().max(30).optional()),
+  min_price: z.preprocess(firstQueryValueOrUndefined, z.coerce.number().int().min(0).optional()),
+  max_price: z.preprocess(firstQueryValueOrUndefined, z.coerce.number().int().min(0).optional()),
+  sort: z.preprocess(firstQueryValueOrUndefined, z.enum(["newest", "price_asc", "price_desc"]).default("newest")),
+  cursor: z.preprocess(firstQueryValueOrUndefined, z.string().optional()),
+  limit: z.preprocess(firstQueryValueOrUndefined, z.coerce.number().int().min(1).max(48).default(24)),
 });
 
 export const checkoutItemSchema = z.object({
@@ -70,6 +83,12 @@ export const checkoutCreateSchema = z
       context.addIssue({ code: "custom", path: ["shipping", "city"], message: "Ville requise" });
     }
   });
+
+export const checkoutCancelSchema = z.object({
+  orderId: z.string().uuid(),
+  cancellationToken: z.string().regex(/^[a-f0-9]{64}$/i),
+  providerSessionId: z.string().trim().min(4).max(300).optional(),
+});
 
 export const promoCodeValidateSchema = z.object({
   code: z.string().trim().min(2).max(40),

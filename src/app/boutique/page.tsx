@@ -21,10 +21,7 @@ export default async function BoutiquePage({
   }
 
   const params = await searchParams;
-  const flat = Object.fromEntries(
-    Object.entries(params).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value]),
-  );
-  const parsed = productFiltersSchema.safeParse(flat);
+  const parsed = productFiltersSchema.safeParse(params);
   const filters = parsed.success ? parsed.data : { sort: "newest" as const, limit: 24 };
   const { products, nextCursor, hasMore, total } = await listProducts(filters);
   const { user } = await getAuthenticatedUser();
@@ -32,7 +29,11 @@ export default async function BoutiquePage({
   const favoriteSet = new Set(favoriteIds);
 
   const createFilterUrl = (updates: Record<string, string>) => {
-    const url = new URLSearchParams(flat as Record<string, string>);
+    const url = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (Array.isArray(value)) value.forEach((entry) => url.append(key, entry));
+      else if (value) url.set(key, value);
+    });
     Object.entries(updates).forEach(([key, value]) => {
       if (!value) url.delete(key);
       else url.set(key, value);
@@ -44,7 +45,7 @@ export default async function BoutiquePage({
     <div className="bg-[var(--mg-bg)] pb-20 pt-9 text-[var(--mg-on-dark)] md:pb-28 md:pt-14">
       <div className="mg-container grid gap-9 lg:grid-cols-[305px_minmax(0,1fr)] lg:gap-12">
         <aside className="lg:pt-32">
-          <ProductFiltersForm values={flat as Record<string, string | undefined>} />
+          <ProductFiltersForm values={params} />
         </aside>
 
         <section>

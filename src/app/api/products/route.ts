@@ -15,7 +15,13 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
-  const filters = productFiltersSchema.safeParse(Object.fromEntries(searchParams.entries()));
+  const query = Object.fromEntries(
+    [...new Set(searchParams.keys())].map((key) => {
+      const values = searchParams.getAll(key);
+      return [key, values.length > 1 ? values : values[0]];
+    }),
+  );
+  const filters = productFiltersSchema.safeParse(query);
   if (!filters.success) {
     return NextResponse.json({ error: "Invalid query parameters", details: filters.error.flatten() }, { status: 400 });
   }
